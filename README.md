@@ -106,4 +106,7 @@ al., NeurIPS 2025). Developed for the MoCha 2026 challenge.
 [Apache License 2.0](LICENSE). Code in `model/motionagformer/` derives from
 the Apache-2.0 [MotionAGFormer](https://github.com/TaatiTeam/MotionAGFormer)
 release. The SMPL body model is **not** included and is subject to its own
-license (see Setup).
+license (see Setup): free for non-commercial scientific research via
+registration at MPI; commercial use requires a separate license from
+[Meshcapade](https://meshcapade.com). The `smplx` package installed as a
+dependency carries its own (non-commercial research) terms as well.
