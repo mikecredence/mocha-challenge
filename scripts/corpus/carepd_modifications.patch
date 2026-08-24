@@ -1,0 +1,311 @@
+diff --git a/configs/motionagformer/BMCLab_backright.json b/configs/motionagformer/BMCLab_backright.json
+index 85d3a42..5ab8c0f 100644
+--- a/configs/motionagformer/BMCLab_backright.json
++++ b/configs/motionagformer/BMCLab_backright.json
+@@ -1,6 +1,13 @@
+ {
+     "skip": false,
+     "dataset": "BMCLab",
+-    "views": ["backright"],
+-    "experiment_name": "Hypertune"
++    "views": [
++        "backright"
++    ],
++    "experiment_name": "Hypertune",
++    "rotation_range": [
++        -30,
++        30
++    ],
++    "rotation_prob": 0.6
+ }
+\ No newline at end of file
+diff --git a/configs/motionagformer/PDGAM_backright.json b/configs/motionagformer/PDGAM_backright.json
+index 66c97a7..7c8210b 100644
+--- a/configs/motionagformer/PDGAM_backright.json
++++ b/configs/motionagformer/PDGAM_backright.json
+@@ -1,6 +1,13 @@
+ {
+     "skip": false,
+     "dataset": "PD-GaM",
+-    "views": ["backright"],
+-    "experiment_name": "Hypertune"
++    "views": [
++        "backright"
++    ],
++    "experiment_name": "Hypertune",
++    "rotation_range": [
++        -30,
++        30
++    ],
++    "rotation_prob": 0.6
+ }
+\ No newline at end of file
+diff --git a/const/const.py b/const/const.py
+index b3e005a..1b7be83 100644
+--- a/const/const.py
++++ b/const/const.py
+@@ -2,7 +2,7 @@ import torch
+ 
+ 
+ _DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+-SUPPORTED_DATASETS = ['BMCLab', 'T-SDU-PD', 'PD-GaM', '3DGait', 'DNE', 'E-LC', 'KUL-DT-T', 'T-LTC', 'T-SDU'] 
++SUPPORTED_DATASETS = ['BMCLab', 'T-SDU-PD', 'PD-GaM', '3DGait']  # carepd_bb: restricted to 4 cohorts with h36m   # fw
+ DATASET_FOR_TUNING = {'classifier_only': 'BMCLab', 'end2end': 'PD-GaM'}
+ SUPPORTED_VIEWS = ['backright', 'side_right']
+ DATA_TYPES_SUPPORTING_RUNTIME_TRANSFORMS = ['h36m']
+@@ -41,6 +41,7 @@ DATASET_FPS = {
+ }
+ 
+ DATASET_ORIGINAL_FPS = {
++    'FreeWalk': 60,
+     'BMCLab': 150,
+     'T-SDU-PD': 30,
+     'PD-GaM': 25,
+diff --git a/const/path.py b/const/path.py
+index 548ba7d..a23c1bf 100755
+--- a/const/path.py
++++ b/const/path.py
+@@ -62,14 +62,14 @@ POSE_AND_LABEL = {
+                 '3D': { 
+                     'original': f'{PROJECT_ROOT}/assets/datasets/h36m/T-SDU-PD/h36m_3d_world_30f_or_longer_slopeCorrected.npz',
+                     'preprocessed': f'{PROJECT_ROOT}/assets/datasets/h36m/T-SDU-PD/h36m_3d_world_floorXZZplus_30f_or_longer_slopeCorrected.npz',
+-                    'camera_backright': f'{PROJECT_ROOT}/assets/h36m/datasets/T-SDU-PD/h36m_3d_world2cam_backright_floorXZZplus_30f_or_longer_slopeCorrected.npz',
+-                    'camera_side_right': f'{PROJECT_ROOT}/assets/h36m/datasets/T-SDU-PD/h36m_3d_world2cam_sideright_floorXZZplus_30f_or_longer_slopeCorrected.npz',
++                    'camera_backright': f'{PROJECT_ROOT}/assets/datasets/h36m/T-SDU-PD/h36m_3d_world2cam_backright_floorXZZplus_30f_or_longer_slopeCorrected.npz',
++                    'camera_side_right': f'{PROJECT_ROOT}/assets/datasets/h36m/T-SDU-PD/h36m_3d_world2cam_sideright_floorXZZplus_30f_or_longer_slopeCorrected.npz',
+                     }
+             },
+             'PATH_LABELS': f'{PROJECT_ROOT}/assets/datasets/T-SDU-PD.pkl'
+         },
+         'humanML3D': { 
+-            'PATH_POSES': f'{PROJECT_ROOT}/assets/datasetsHumanML3D//T-SDU-PD/HumanML3D_collected.npz',
++            'PATH_POSES': f'{PROJECT_ROOT}/assets/datasets/HumanML3D/T-SDU-PD/HumanML3D_collected.npz',
+             'PATH_LABELS': f'{PROJECT_ROOT}/assets/datasets/T-SDU-PD.pkl'
+         },
+         '6DSMPL': {
+diff --git a/data/bmclab_datareader.py b/data/bmclab_datareader.py
+index f61ad30..95e4227 100644
+--- a/data/bmclab_datareader.py
++++ b/data/bmclab_datareader.py
+@@ -33,6 +33,7 @@ class BMCLabReader():
+     def read_label(self, seq_name):
+         subject_id, walkid = seq_name.split("__")
+         walkid = walkid.split("_down")[0]
++        walkid = walkid[:-2] if walkid.endswith("_M") else walkid
+         label = self.label_df[subject_id][walkid]['UPDRS_GAIT']
+         med_stat = self.label_df[subject_id][walkid]['medication']
+         FoG = self.label_df[subject_id][walkid]['other']
+diff --git a/data/dataloaders.py b/data/dataloaders.py
+index 7f719bf..ae8f41a 100755
+--- a/data/dataloaders.py
++++ b/data/dataloaders.py
+@@ -901,6 +901,10 @@ def dataset_factory(params, backbone, fold):
+         PreserveKeysTransform(transforms.RandomApply([RandomNoise(data_dim=params['in_data_dim'], std=params['noise_std'])], p=params['noise_prob'])),
+         PreserveKeysTransform(transforms.RandomApply([axis_mask(data_dim=params['in_data_dim'])], p=params['axis_mask_prob']))
+     ]) if params['data_type'] in DATA_TYPES_SUPPORTING_RUNTIME_TRANSFORMS else None
++    if runtime_train_transform is not None:
++        print(f"[AUG-CONFIRM] runtime train aug ACTIVE | mirror_prob={params['mirror_prob']} rotation_range={params['rotation_range']} rotation_prob={params['rotation_prob']} noise_prob={params['noise_prob']} axis_mask_prob={params['axis_mask_prob']}", flush=True)
++    else:
++        print(f"[AUG-CONFIRM] runtime train aug INACTIVE for data_type={params['data_type']}", flush=True)
+ 
+     train_dataset = ProcessedDataset(
+         data_dir,
+diff --git a/data/pdgam_datareader.py b/data/pdgam_datareader.py
+index 3e6ad80..4c7591f 100644
+--- a/data/pdgam_datareader.py
++++ b/data/pdgam_datareader.py
+@@ -33,6 +33,7 @@ class PDGaMReader():
+     def read_label(self, seq_name):
+         subject_id, walkid = seq_name.split("__")
+         walkid = walkid.split("_down")[0]
++        walkid = walkid[:-2] if walkid.endswith("_M") else walkid
+         label = self.label_df[subject_id][walkid]['UPDRS_GAIT']
+         return int(label)
+ 
+diff --git a/data/preprocessing/smpl2h36m.py b/data/preprocessing/smpl2h36m.py
+index 8c6d392..37dbea8 100644
+--- a/data/preprocessing/smpl2h36m.py
++++ b/data/preprocessing/smpl2h36m.py
+@@ -259,8 +259,10 @@ def remove_out_of_bounds(W, H, walk, h36m_joints_img):
+             # print("All frames are fully in-bounds")
+             flag = True
+     else:
+-        # raise ValueError(f"⚠️ {walk} has no in-bounds frames")
+-        a = 1
++        # carepd_bb: no in-bounds frames -> keep raw projection so script does not crash.
++        # Only affects the world2cam2img output (unused by motionagformer, which reads world2cam).
++        h36m_joints_img_inbounds = h36m_joints_img
++        flag = False
+         
+     return h36m_joints_img_inbounds, flag
+ 
+diff --git a/data/threedgait_datareader.py b/data/threedgait_datareader.py
+index d179b22..4d4f142 100644
+--- a/data/threedgait_datareader.py
++++ b/data/threedgait_datareader.py
+@@ -33,6 +33,7 @@ class GAIT3DReader():
+     def read_label(self, seq_name):
+         subject_id, walkid = seq_name.split("__")
+         walkid = walkid.split("_down")[0]
++        walkid = walkid[:-2] if walkid.endswith("_M") else walkid
+         label = self.label_df[int(subject_id)][walkid]['UPDRS_GAIT']
+         return int(label)
+ 
+diff --git a/data/tsdupd_datareader.py b/data/tsdupd_datareader.py
+index 45eb1ae..473a480 100644
+--- a/data/tsdupd_datareader.py
++++ b/data/tsdupd_datareader.py
+@@ -30,6 +30,7 @@ class TSDUPD_Reader():
+     def read_label(self, seq_name):
+         subject_id, walkid = seq_name.split("__")
+         walkid = walkid.split("_down")[0]
++        walkid = walkid[:-2] if walkid.endswith("_M") else walkid
+         label = self.label_df[subject_id][walkid]['UPDRS_GAIT']
+         return int(label)
+     
+diff --git a/learning/criterion.py b/learning/criterion.py
+index 5ee587b..d7f61f5 100644
+--- a/learning/criterion.py
++++ b/learning/criterion.py
+@@ -19,14 +19,9 @@ def choose_criterion(key, params, class_weights):
+     elif key == 'FocalLoss':
+         return FocalLoss(params['alpha'], params['gamma'])
+     elif key == 'WCELoss+smoothing':
+-        #TODO
+-        weights = class_weights #torch.tensor([88., 131., 180.])
+-        weights = weights / weights.sum()  # turn into percentage
+-        weights = 1.0 / weights  # inverse
+-        weights = weights / weights.sum()
+-        loss_weights = weights.to(const._DEVICE)
++        weights = torch.FloatTensor(class_weights).to(const._DEVICE)
+         print('Using a weighted *Smoothing CE loss* for gait impairment score prediction.')
+-        WeightedCrossEntropyLossWithLabelSmoothing(weight=loss_weights, smoothing=params['smoothing_scale'])
++        return WeightedCrossEntropyLossWithLabelSmoothing(weight=weights, smoothing=params.get('smoothing_scale', 0.15))
+     else:
+         raise ModuleNotFoundError("Criterion does not exist")
+ 
+diff --git a/model/motion_encoder.py b/model/motion_encoder.py
+index dd14fb6..482e48a 100644
+--- a/model/motion_encoder.py
++++ b/model/motion_encoder.py
+@@ -240,6 +240,7 @@ class MotionEncoder(nn.Module):
+         """
+         x: Tensor with shape (batch_size, n_frames, n_joints, C=3) or (batch_size, n_frames, 263) for humanml3d format
+         """
++        x = torch.nan_to_num(x)  # guard: 2 T-SDU-PD HumanML3D walks carry NaN that survives norm -> momask NaN loss
+         feat = self.backbone(x)
+         if self.medprob and med is not None:
+             med = med.to(feat.device)
+diff --git a/pretext/motionagformer/configs/h36m/MotionAGFormer-small.yaml b/pretext/motionagformer/configs/h36m/MotionAGFormer-small.yaml
+index b68ff11..f6144ba 100644
+--- a/pretext/motionagformer/configs/h36m/MotionAGFormer-small.yaml
++++ b/pretext/motionagformer/configs/h36m/MotionAGFormer-small.yaml
+@@ -1,9 +1,9 @@
+ #Training
+ learning_rate: 0.0005
+-batch_size: 16
++batch_size: 8
+ weight_decay: 0.01
+ lr_decay: 0.99
+-epochs: 50
++epochs: 20
+ 
+ # Model
+ model_name: MotionAGFormer
+diff --git a/pretext/motionagformer/finetune_eval.py b/pretext/motionagformer/finetune_eval.py
+index a0553a3..26201c4 100644
+--- a/pretext/motionagformer/finetune_eval.py
++++ b/pretext/motionagformer/finetune_eval.py
+@@ -103,9 +103,7 @@ def train_one_epoch(args, model, train_loader, optimizer, device, losses):
+         for i in range(batch_mask.shape[0]):
+             batch_mask[i, arg_first[i][arg_first[i] >= 0]] = 1
+ 
+-        batch_mask = batch_mask.flatten()
+-        predicted_3d_pos = predicted_3d_pos.reshape(-1, 17, 3)[batch_mask]
+-        y = y.reshape(-1, 17, 3).contiguous()[batch_mask]
++        batch_mask = batch_mask.flatten()  # (kept for eval; train losses use 4D windows)
+ 
+         optimizer.zero_grad()
+ 
+@@ -253,8 +251,28 @@ def train(args, opts):
+     if opts.checkpoint:
+         checkpoint_path = os.path.join(opts.checkpoint, opts.checkpoint_file if opts.checkpoint_file else "latest_epoch.pth.tr")
+         if os.path.exists(checkpoint_path):
+-            checkpoint = torch.load(checkpoint_path, map_location=lambda storage, loc: storage)
+-            model.load_state_dict(checkpoint['model'], strict=True)
++            checkpoint = torch.load(checkpoint_path, map_location=lambda storage, loc: storage, weights_only=False)
++            # FIX: base h36m ckpt is a 243-frame model; the wg dataloader yields 81-frame clips
++            # (partition() clip_length=81), so this base backbone is built at n_frames=81. The 64
++            # temporal-GCN BatchNorm buffers (16 layers x 4) are frame-sized and size-mismatch;
++            # drop them (relearned during finetune) and load the other 1001/1065 pretrained params.
++            _ckpt_sd = checkpoint['model']
++            _model_sd = model.state_dict()
++            def _norm_key(k):
++                return k[7:] if k.startswith('module.') else k
++            _model_by_norm = {_norm_key(k): k for k in _model_sd}
++            _filtered, _dropped = {}, []
++            for _k, _v in _ckpt_sd.items():
++                _nk = _norm_key(_k)
++                if _nk in _model_by_norm:
++                    _mk = _model_by_norm[_nk]
++                    if hasattr(_v, 'shape') and tuple(_v.shape) == tuple(_model_sd[_mk].shape):
++                        _filtered[_mk] = _v
++                        continue
++                _dropped.append(_k)
++            model.load_state_dict(_filtered, strict=False)
++            print(f'[INFO] (finetune load) loaded {len(_filtered)}/{len(_model_sd)} pretrained '
++                  f'params; dropped {len(_dropped)} size/name-mismatch (frame-sized temporal-BN, relearned)')
+ 
+             if opts.resume:
+                 lr = checkpoint['lr']
+@@ -328,6 +346,7 @@ def train(args, opts):
+             min_mpjpe = mpjpe
+             save_checkpoint(checkpoint_path_best, epoch, lr, optimizer, model, min_mpjpe, wandb_id)
+         save_checkpoint(checkpoint_path_latest, epoch, lr, optimizer, model, min_mpjpe, wandb_id)
++        save_checkpoint(os.path.join(opts.new_checkpoint, f"epoch_{epoch:02d}.pth.tr"), epoch, lr, optimizer, model, min_mpjpe, wandb_id)
+ 
+         # joint_label_errors = {}
+         # for joint_idx in range(args.num_joints):
+diff --git a/pretext/motionagformer/utils/learning.py b/pretext/motionagformer/utils/learning.py
+index f8080a4..f7796eb 100644
+--- a/pretext/motionagformer/utils/learning.py
++++ b/pretext/motionagformer/utils/learning.py
+@@ -1,6 +1,17 @@
+ from model.MotionAGFormer import MotionAGFormer
+ from torch import nn
+ import torch
++class MotionBERTLifter(nn.Module):
++    """Thin wrapper so DSTformer.forward returns a 3D pose (N,T,17,3) by default,
++    matching the finetune_eval lifting pipeline (loss_mpjpe on model(x)).
++    Exposes .backbone for feature extraction (return_rep=True)."""
++    def __init__(self, backbone):
++        super().__init__()
++        self.backbone = backbone
++
++    def forward(self, x, return_rep=False):
++        return self.backbone(x, return_rep=return_rep)
++
+ 
+ 
+ class AverageMeter(object):
+@@ -56,6 +67,20 @@ def load_model(args):
+                                graph_only=args.graph_only,
+                                neighbour_num=args.neighbour_num,
+                                n_frames=args.n_frames)
++    elif args.model_name == "MotionBERT":
++        from functools import partial
++        from model.motionbert.DSTformer import DSTformer
++        backbone = DSTformer(dim_in=args.dim_in,
++                             dim_out=args.dim_out,
++                             dim_feat=args.dim_feat,
++                             dim_rep=args.dim_rep,
++                             depth=args.depth,
++                             num_heads=args.num_heads,
++                             mlp_ratio=args.mlp_ratio,
++                             norm_layer=partial(nn.LayerNorm, eps=1e-6),
++                             maxlen=args.maxlen,
++                             num_joints=args.num_joints)
++        model = MotionBERTLifter(backbone)
+     else:
+         raise Exception("Undefined model name")
+ 

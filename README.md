@@ -7,8 +7,7 @@ Gait Severity Estimation"** (Caiola & Weitz, Credence). <!-- TODO: arXiv link --
 The system grades MDS-UPDRS item 3.10 (Gait) severity — an ordinal label in
 {0, 1, 2, 3} — from a canonicalized SMPL motion sequence of a single walk,
 with no video, appearance, or clinical metadata. It reached macro-F1 0.58 on
-the hidden multi-site test set of the MoCha 2026 challenge
-(2nd place, team *brady_kinesia*).
+the hidden multi-site test set of the MoCha 2026 challenge, placing 2nd.
 
 ## How it works
 
@@ -38,6 +37,8 @@ augmentation helps, while corpus volume does not.
 | `assets/maf_larges1.pth.tr` | Encoder, 26×128, seed 2, same corpus |
 | `native_head_{small,large,large_s1}.pt` | Trained MLP heads + per-member feature statistics |
 | `assets/J_regressor_h36m_correct.npy` | SMPL-vertices → H3.6M-joints regressor |
+| `scripts/corpus/` | Builders for each lifting pool in the paper + CARE-PD patch (see `scripts/README.md`) |
+| `scripts/ik/` | WearGait-PD inertial-to-SMPL inverse-kinematics conversion |
 
 ## Setup
 
